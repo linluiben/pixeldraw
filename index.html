@@ -239,7 +239,8 @@ footer p { margin: 0 0 8px; }
         <button id="btnCopy">Kopieren</button>
         <button id="btnLoad">Öffnen</button>
         <button id="btnLoadPuzzle">Als Rätsel öffnen</button>
-        <!--local--><button id="btnSvg">SVG speichern</button><!--/local-->
+        <button id="btnPng">PNG speichern</button>
+        <button id="btnSvg">SVG speichern</button>
       </div>
       <div class="toast" id="toast" aria-live="polite"></div>
     </section>
@@ -652,17 +653,64 @@ footer p { margin: 0 0 8px; }
     window.print();
     document.body.classList.remove("print-empty");
   });
-  $("#btnSvg")?.addEventListener("click", () => {
+  // Export (PNG / SVG): in claude.ai über die downloads-Fähigkeit, lokal über einen normalen Download
+  function exportSvgString() {
     const clone = svg.cloneNode(true);
     clone.setAttribute("xmlns", NS);
+    clone.setAttribute("width", "600"); clone.setAttribute("height", "600");
+    clone.querySelectorAll(".edge.hi").forEach((g) => g.classList.remove("hi"));
+    clone.querySelectorAll('[marker-end="url(#arr-hi)"]').forEach((p) => p.setAttribute("marker-end", "url(#arr-ink)"));
     const style = document.createElementNS(NS, "style");
-    style.textContent = `.node circle{fill:#fff;stroke:#1c2430;stroke-width:1.6}.node text{fill:#1c2430;font:700 15px monospace;text-anchor:middle;dominant-baseline:central}.node.idle circle{stroke:#8aa1ba;stroke-dasharray:3 3}.edge .vis{fill:none;stroke:#1c2430;stroke-width:1.5}.edge .hit{display:none}.edge.done .vis{stroke:#8aa1ba;stroke-dasharray:5 4}.mk-ink{fill:#1c2430}.mk-done{fill:#8aa1ba}.mk-hi{fill:#2448c8}`;
+    style.textContent = `.node circle{fill:#fff;stroke:#1c2430;stroke-width:1.6}.node text{fill:#1c2430;font:700 15px "JetBrains Mono",Menlo,Consolas,monospace;text-anchor:middle;dominant-baseline:central}.node.idle circle{stroke:#8aa1ba;stroke-dasharray:3 3}.node.idle text{fill:#5c6878}.edge .vis{fill:none;stroke:#1c2430;stroke-width:1.5}.edge .hit{display:none}.edge.done .vis{stroke:#8aa1ba;stroke-dasharray:5 4}.mk-ink{fill:#1c2430}.mk-done{fill:#8aa1ba}.mk-hi{fill:#2448c8}`;
     clone.insertBefore(style, clone.firstChild);
     clone.insertBefore(el("rect", { width: 600, height: 600, fill: "#fff" }), style.nextSibling);
-    const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml" });
+    return new XMLSerializer().serializeToString(clone);
+  }
+  function svgToPngBlob(str, scale) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas");
+        c.width = 600 * scale; c.height = 600 * scale;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        c.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob"))), "image/png");
+      };
+      img.onerror = reject;
+      img.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(str);
+    });
+  }
+  let downloads; // undefined = noch unbekannt, null = nicht verfügbar
+  const inClaude = typeof window.claude?.use === "function";
+  if (inClaude) {
+    window.claude.use("downloads").then((d) => {
+      downloads = d;
+      if (!d) { $("#btnPng").hidden = true; $("#btnSvg").hidden = true; }
+    });
+  }
+  async function saveFile(filename, blob) {
+    if (inClaude) {
+      if (!downloads) { toast("Speichern ist in dieser Ansicht nicht möglich."); return; }
+      try { await downloads.save({ filename, data: blob }); toast(`${filename} gespeichert.`); }
+      catch (e) {
+        if (e && e.code === "declined") toast("Speichern abgebrochen.");
+        else if (e && e.code === "rate_limited") toast("Gerade läuft schon ein Speichern. Kurz warten und nochmal versuchen.");
+        else if (e && e.code === "host_unavailable") toast("Diese App kann keine Dateien speichern. Öffne die Seite im Browser.");
+        else toast("Speichern hat nicht geklappt.");
+      }
+      return;
+    }
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
-    a.download = `graph-${encode(st.cells, st.W, st.H)}.svg`; a.click();
+    a.download = filename; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+  const baseName = () => `graph-${encode(st.cells, st.W, st.H)}`;
+  $("#btnSvg").addEventListener("click", () => {
+    saveFile(baseName() + ".svg", new Blob([exportSvgString()], { type: "image/svg+xml" }));
+  });
+  $("#btnPng").addEventListener("click", async () => {
+    try { saveFile(baseName() + ".png", await svgToPngBlob(exportSvgString(), 2)); }
+    catch (e) { toast("Das Bild konnte nicht erzeugt werden."); }
   });
 
   // ---------- Start ----------

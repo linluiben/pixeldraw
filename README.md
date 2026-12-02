@@ -17,4 +17,5 @@ Jedes schraffierte Kästchen `(waagerecht, senkrecht)` wird zum Pfeil
 - **Als Rätsel testen**: das Bild wird versteckt, du malst es nach dem Graphen nach und lässt es prüfen.
 - **Code**: z. B. `8x8-00003c5e00242400`. Weitergeben und mit „Als Rätsel öffnen“ laden.
   Lokal funktioniert auch `index.html#r-8x8-...` (öffnet direkt als Rätsel).
-- **Arbeitsblatt drucken** / **SVG speichern**: Graph mit leerem Gitter drucken oder als SVG sichern.
+- **Arbeitsblatt drucken**: Graph mit leerem Gitter drucken.
+- **PNG speichern** / **SVG speichern**: Graph als Bild sichern (PNG in 1200 × 1200 px).
