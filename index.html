@@ -1,0 +1,683 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nach Zahlen malen</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500;700&display=swap">
+<style>
+/* Layout: Kopf, Werkzeugleiste, dann zwei Tafeln nebeneinander (Kästchenpapier links, Graph rechts), schmal untereinander. */
+:root {
+  --paper: #f8fafc;
+  --sheet: #ffffff;
+  --line: #c7d5e4;
+  --line-strong: #8aa1ba;
+  --ink: #1c2430;
+  --muted: #5c6878;
+  --accent: #2448c8;
+  --accent-soft: #e3e9fb;
+  --hatch: #2a3340;
+  --ok: #23804a;
+  --bad: #c3352a;
+  --f-display: "Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #10151b; --sheet: #161d25; --line: #2b3846; --line-strong: #4b5e72;
+    --ink: #e5eaf0; --muted: #95a2b1; --accent: #8aa4ff; --accent-soft: #1f2a4a;
+    --hatch: #d9e1ea; --ok: #5cc486; --bad: #ff7b6e; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #10151b; --sheet: #161d25; --line: #2b3846; --line-strong: #4b5e72;
+  --ink: #e5eaf0; --muted: #95a2b1; --accent: #8aa4ff; --accent-soft: #1f2a4a;
+  --hatch: #d9e1ea; --ok: #5cc486; --bad: #ff7b6e; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 15px/1.5 var(--f-body);
+}
+.wrap {
+  max-width: 1180px; margin: 0 auto;
+  padding-block: 28px 48px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 22px;
+}
+header h1 {
+  font: 800 clamp(1.9rem, 4vw, 2.7rem)/1.05 var(--f-display);
+  margin: 0 0 8px; letter-spacing: -0.01em; text-wrap: balance;
+}
+header p { margin: 0; max-width: 68ch; color: var(--muted); }
+header p b { color: var(--ink); font-weight: 600; }
+.mono { font-family: var(--f-mono); }
+
+.toolbar {
+  display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: end;
+  padding: 14px 16px; background: var(--sheet); border: 1px solid var(--line); border-radius: 10px;
+}
+.field { display: grid; gap: 4px; }
+.field label, .eyebrow {
+  font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+}
+.field input[type=number] {
+  width: 5.2em; padding: 6px 8px; font: 600 15px var(--f-mono);
+  border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink);
+}
+.btns { display: flex; flex-wrap: wrap; gap: 8px; }
+button {
+  font: 500 14px var(--f-body); padding: 7px 12px; border-radius: 6px; cursor: pointer;
+  border: 1px solid var(--line-strong); background: var(--sheet); color: var(--ink);
+}
+button:hover { border-color: var(--accent); color: var(--accent); }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--sheet); }
+button.primary:hover { filter: brightness(1.1); color: var(--sheet); }
+button:focus-visible, input:focus-visible, .cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.spacer { flex: 1 1 0; }
+
+main { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 22px; align-items: start; }
+@media (max-width: 860px) { main { grid-template-columns: minmax(0, 1fr); } }
+.panel {
+  background: var(--sheet); border: 1px solid var(--line); border-radius: 10px;
+  padding: 16px; display: grid; gap: 12px; min-width: 0;
+}
+.panel h2 { font: 600 1.25rem/1.2 var(--f-display); margin: 0; }
+.panel-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.hint { font-size: 13px; color: var(--muted); margin: 0; }
+
+/* Kästchenpapier */
+.board { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 6px; width: 100%; margin: 0 auto; }
+.axis-y { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; font-size: 12px; color: var(--muted); }
+.grid {
+  display: grid; touch-action: none; user-select: none; -webkit-user-select: none;
+  border-left: 2px solid var(--ink); border-bottom: 2px solid var(--ink);
+}
+.lab { font: 500 11px var(--f-mono); color: var(--muted); display: flex; align-items: center; justify-content: center; }
+.lab.row { justify-content: flex-end; padding-right: 5px; }
+.lab.corner { color: var(--accent); font-size: 13px; }
+.cell {
+  aspect-ratio: 1; border-right: 1px solid var(--line); border-top: 1px solid var(--line);
+  background: var(--sheet); cursor: crosshair; position: relative;
+}
+.cell.on {
+  background: repeating-linear-gradient(135deg, var(--hatch) 0 2px, transparent 2px 5px), var(--sheet);
+}
+.cell.hi { box-shadow: inset 0 0 0 2px var(--accent); }
+.cell.wrong { box-shadow: inset 0 0 0 2px var(--bad); }
+.cell.missing { box-shadow: inset 0 0 0 2px var(--ok); }
+.grid-host { position: relative; }
+.axis-x { text-align: center; font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+.puzzle-bar {
+  display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center;
+  padding: 10px 12px; border-radius: 8px; background: var(--accent-soft); font-size: 14px;
+}
+.puzzle-bar strong { font-weight: 600; }
+.result { font-weight: 600; }
+.result.ok { color: var(--ok); } .result.bad { color: var(--bad); }
+
+/* Graph */
+.graph-box { border: 1px dashed var(--line); border-radius: 8px; background: var(--sheet); }
+svg#graph { display: block; width: 100%; height: auto; touch-action: none; }
+.node circle { fill: var(--sheet); stroke: var(--ink); stroke-width: 1.6; cursor: grab; }
+.node text { fill: var(--ink); font: 700 15px var(--f-mono); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+.node.idle circle { stroke: var(--line-strong); stroke-dasharray: 3 3; }
+.node.idle text { fill: var(--muted); }
+.edge .vis { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.edge .hit { fill: none; stroke: transparent; stroke-width: 14; cursor: pointer; }
+.edge.done .vis { stroke: var(--line-strong); stroke-dasharray: 5 4; }
+.edge.hi .vis { stroke: var(--accent); stroke-width: 2.6; }
+.mk-ink { fill: var(--ink); } .mk-done { fill: var(--line-strong); } .mk-hi { fill: var(--accent); }
+.graph-tools { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
+.graph-tools label { font-size: 13px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+input[type=range] { accent-color: var(--accent); width: 110px; }
+input[type=checkbox] { accent-color: var(--accent); }
+
+.edges { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  font: 500 13px var(--f-mono); padding: 3px 8px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink); font-variant-numeric: tabular-nums;
+}
+.chip.done { text-decoration: line-through; color: var(--muted); border-style: dashed; }
+.chip.hi { border-color: var(--accent); color: var(--accent); }
+.codebox { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.codebox input {
+  flex: 1 1 220px; min-width: 0; padding: 7px 9px; font: 500 13px var(--f-mono);
+  border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink);
+}
+.toast { font-size: 13px; color: var(--muted); min-height: 1.4em; }
+footer { color: var(--muted); font-size: 13px; max-width: 72ch; }
+footer h3 { font: 600 1rem var(--f-display); color: var(--ink); margin: 0 0 4px; }
+footer p { margin: 0 0 8px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .edge .vis, .cell { transition: stroke .12s, box-shadow .12s; }
+}
+@media print {
+  .toolbar, .graph-tools, .codebox, .toast, .puzzle-bar, footer, .no-print, .panel-head .hint { display: none !important; }
+  body { background: #fff; }
+  main { grid-template-columns: 1fr; }
+  .panel { border: none; }
+  .print-empty .cell.on { background: #fff; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Nach Zahlen malen</h1>
+    <p>Male ein Motiv ins Kästchengitter. Jedes schraffierte Kästchen wird zu einem Pfeil:
+      Kästchen <b class="mono">(waagerecht, senkrecht)</b> = Pfeil von der ersten zur zweiten Zahl.
+      Ein Kästchen wie <b class="mono">(4,4)</b> wird zur Schleife an der 4. Der Graph rechts ist die Anleitung, mit der jemand anderes dein Bild nachmalen kann.</p>
+  </header>
+
+  <section class="toolbar" aria-label="Einstellungen">
+    <div class="field"><label for="inW">Breite</label><input id="inW" type="number" min="2" max="30" value="8"></div>
+    <div class="field"><label for="inH">Höhe</label><input id="inH" type="number" min="2" max="30" value="8"></div>
+    <div class="btns">
+      <button id="btnClear">Leeren</button>
+      <button id="btnInvert">Umkehren</button>
+      <button id="btnSample">Beispiel: Smiley</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="btns">
+      <button id="btnPuzzle" class="primary">Als Rätsel testen</button>
+      <!--local--><button id="btnPrint">Arbeitsblatt drucken</button><!--/local-->
+    </div>
+  </section>
+
+  <main>
+    <section class="panel" id="drawPanel">
+      <div class="panel-head">
+        <h2 id="drawTitle">Kästchenpapier</h2>
+        <p class="hint" id="drawHint">Klicken oder ziehen zum Schraffieren, auf einem vollen Kästchen beginnen zum Radieren.</p>
+      </div>
+      <div class="puzzle-bar" id="puzzleBar" hidden>
+        <span><strong>Rätselmodus.</strong> Male das Bild nach dem Graphen.</span>
+        <button id="btnCheck" class="primary">Prüfen</button>
+        <button id="btnReveal">Lösung zeigen</button>
+        <button id="btnExit">Beenden</button>
+        <span class="result" id="result" aria-live="polite"></span>
+      </div>
+      <div class="board" id="board">
+        <div class="axis-y">senkrecht (2. Zahl)</div>
+        <div class="grid-host"><div class="grid" id="grid" role="grid" aria-label="Pixelgitter"></div></div>
+        <div></div>
+        <div class="axis-x">waagerecht (1. Zahl)</div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Graph</h2>
+        <p class="hint">Pfeil antippen zum Abhaken. Zahlen lassen sich verschieben.</p>
+      </div>
+      <div class="graph-tools">
+        <div class="btns">
+          <button id="btnCircle">Kreis</button>
+          <button id="btnShuffle">Durcheinander</button>
+        </div>
+        <label for="inCurve">Krümmung <input id="inCurve" type="range" min="0" max="0.5" step="0.02" value="0.12"></label>
+        <label for="inAll"><input id="inAll" type="checkbox" checked> alle Zahlen zeigen</label>
+      </div>
+      <div class="graph-box"><svg id="graph" viewBox="0 0 600 600" role="img" aria-label="Graph der Zuordnung"></svg></div>
+      <div>
+        <div class="eyebrow" id="edgeCount">Pfeile</div>
+        <div class="edges" id="edgeList"></div>
+      </div>
+      <div class="codebox">
+        <label class="eyebrow" for="inCode">Code</label>
+        <input id="inCode" spellcheck="false" autocomplete="off" aria-label="Code des Bildes">
+        <button id="btnCopy">Kopieren</button>
+        <button id="btnLoad">Öffnen</button>
+        <button id="btnLoadPuzzle">Als Rätsel öffnen</button>
+        <!--local--><button id="btnSvg">SVG speichern</button><!--/local-->
+      </div>
+      <div class="toast" id="toast" aria-live="polite"></div>
+    </section>
+  </main>
+
+  <footer>
+    <h3>So funktioniert die Verschlüsselung</h3>
+    <p>Wie beim Schiffe versenken hat jedes Kästchen eine Adresse aus zwei Zahlen: zuerst die waagerechte Spalte, dann die senkrechte Reihe. Die Reihenfolge ist das einzige Unterscheidungsmerkmal, deshalb ist (1,2) etwas anderes als (2,1). Der kleine Pfeil unten links im Gitter erinnert daran.</p>
+    <p>Der Graph schreibt jedes Zahlenpaar als Pfeil. Mit „Durcheinander“ werden die Zahlen verstreut, damit man das Bild nicht sofort errät. Über den Code kannst du ein Bild weitergeben und als Rätsel öffnen lassen.</p>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const NS = "http://www.w3.org/2000/svg";
+  const MAX = 30, R = 17;
+  const key = (c, r) => c + "," + r;
+  const st = {
+    W: 8, H: 8, cells: new Set(), guess: new Set(), puzzle: false,
+    pos: {}, layout: "circle", seed: 1, curve: 0.12, showAll: true, done: new Set()
+  };
+
+  // ---------- Speicher ----------
+  function save() {
+    try {
+      localStorage.setItem("pixeldraw", JSON.stringify({
+        W: st.W, H: st.H, cells: [...st.cells], layout: st.layout, seed: st.seed,
+        curve: st.curve, showAll: st.showAll, pos: st.layout === "custom" ? st.pos : null
+      }));
+    } catch (e) {}
+  }
+  function load() {
+    try {
+      const d = JSON.parse(localStorage.getItem("pixeldraw") || "null");
+      if (!d) return false;
+      st.W = clampSize(d.W); st.H = clampSize(d.H);
+      st.cells = new Set((d.cells || []).filter((k) => inBounds(k)));
+      st.layout = d.layout || "circle"; st.seed = d.seed || 1;
+      st.curve = typeof d.curve === "number" ? d.curve : 0.12;
+      st.showAll = d.showAll !== false;
+      if (d.pos) st.pos = d.pos;
+      return true;
+    } catch (e) { return false; }
+  }
+  const clampSize = (n) => Math.max(2, Math.min(MAX, parseInt(n, 10) || 8));
+  function inBounds(k) { const [c, r] = k.split(",").map(Number); return c >= 1 && r >= 1 && c <= st.W && r <= st.H; }
+
+  // ---------- Code ----------
+  function encode(set, W, H) {
+    let bits = "";
+    for (let r = 1; r <= H; r++) for (let c = 1; c <= W; c++) bits += set.has(key(c, r)) ? "1" : "0";
+    while (bits.length % 4) bits += "0";
+    let hex = "";
+    for (let i = 0; i < bits.length; i += 4) hex += parseInt(bits.slice(i, i + 4), 2).toString(16);
+    return `${W}x${H}-${hex}`;
+  }
+  function decode(code) {
+    const m = /^(\d+)x(\d+)-([0-9a-f]*)$/i.exec(code.trim());
+    if (!m) return null;
+    const W = +m[1], H = +m[2];
+    if (W < 2 || H < 2 || W > MAX || H > MAX || m[3].length !== Math.ceil(W * H / 4)) return null;
+    const bits = [...m[3]].map((h) => parseInt(h, 16).toString(2).padStart(4, "0")).join("");
+    const set = new Set(); let i = 0;
+    for (let r = 1; r <= H; r++) for (let c = 1; c <= W; c++) { if (bits[i] === "1") set.add(key(c, r)); i++; }
+    return { W, H, set };
+  }
+
+  // ---------- Gitter ----------
+  const grid = $("#grid");
+  function buildGrid() {
+    const { W, H } = st;
+    grid.style.gridTemplateColumns = `1.6em repeat(${W}, minmax(0, 1fr))`;
+    $("#board").style.maxWidth = `calc(${W} * 44px + 4em)`;
+    grid.innerHTML = "";
+    const frag = document.createDocumentFragment();
+    for (let r = H; r >= 1; r--) {
+      const lab = document.createElement("div");
+      lab.className = "lab row"; lab.textContent = r; frag.appendChild(lab);
+      for (let c = 1; c <= W; c++) {
+        const d = document.createElement("div");
+        d.className = "cell"; d.dataset.c = c; d.dataset.r = r; d.dataset.k = key(c, r);
+        d.setAttribute("role", "gridcell");
+        d.setAttribute("aria-label", `Kästchen ${c},${r}`);
+        frag.appendChild(d);
+      }
+    }
+    const corner = document.createElement("div");
+    corner.className = "lab corner"; corner.textContent = "↱"; corner.title = "Erst waagerecht, dann senkrecht";
+    frag.appendChild(corner);
+    for (let c = 1; c <= W; c++) {
+      const lab = document.createElement("div"); lab.className = "lab"; lab.textContent = c; frag.appendChild(lab);
+    }
+    grid.appendChild(frag);
+    paintGrid();
+  }
+  const activeSet = () => (st.puzzle ? st.guess : st.cells);
+  function paintGrid() {
+    const set = activeSet();
+    grid.querySelectorAll(".cell").forEach((el) => {
+      el.classList.toggle("on", set.has(el.dataset.k));
+      el.setAttribute("aria-selected", set.has(el.dataset.k) ? "true" : "false");
+      el.classList.remove("wrong", "missing");
+    });
+  }
+
+  let painting = null; // true = malen, false = radieren
+  function cellAt(x, y) {
+    const el = document.elementFromPoint(x, y);
+    return el && el.classList.contains("cell") && grid.contains(el) ? el : null;
+  }
+  function applyTo(el) {
+    const set = activeSet(), k = el.dataset.k;
+    if (painting ? set.has(k) : !set.has(k)) return;
+    painting ? set.add(k) : set.delete(k);
+    el.classList.toggle("on", painting);
+    el.classList.remove("wrong", "missing");
+    if (!st.puzzle) { updateGraph(); }
+    $("#result").textContent = "";
+  }
+  grid.addEventListener("pointerdown", (e) => {
+    const el = cellAt(e.clientX, e.clientY); if (!el) return;
+    e.preventDefault();
+    painting = !activeSet().has(el.dataset.k);
+    grid.setPointerCapture(e.pointerId);
+    applyTo(el);
+  });
+  grid.addEventListener("pointermove", (e) => {
+    if (painting === null) { hoverCell(cellAt(e.clientX, e.clientY)); return; }
+    const el = cellAt(e.clientX, e.clientY); if (el) applyTo(el);
+  });
+  const endPaint = () => { if (painting !== null) { painting = null; save(); } };
+  grid.addEventListener("pointerup", endPaint);
+  grid.addEventListener("pointercancel", endPaint);
+  grid.addEventListener("pointerleave", () => hoverCell(null));
+
+  let hoverK = null;
+  function hoverCell(el) {
+    const k = el && !st.puzzle ? el.dataset.k : null;
+    if (k === hoverK) return;
+    setHighlight(k); renderGraph();
+  }
+  function setHighlight(k) {
+    hoverK = k;
+    document.querySelectorAll(".hi").forEach((n) => n.classList.remove("hi"));
+    if (!k || st.puzzle) return;
+    document.querySelectorAll(`[data-k="${k}"]`).forEach((n) => n.classList.add("hi"));
+  }
+
+  // ---------- Graph ----------
+  const svg = $("#graph");
+  const N = () => Math.max(st.W, st.H);
+  function usedNodes() {
+    const n = N();
+    if (st.showAll) return Array.from({ length: n }, (_, i) => i + 1);
+    const s = new Set();
+    st.cells.forEach((k) => k.split(",").forEach((v) => s.add(+v)));
+    return [...s].sort((a, b) => a - b);
+  }
+  function rng(seed) {
+    return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  }
+  function layout() {
+    const nodes = Array.from({ length: N() }, (_, i) => i + 1);
+    const vis = usedNodes();
+    if (st.layout === "custom" && nodes.every((i) => st.pos[i])) return;
+    const pos = {};
+    if (st.layout === "scatter") {
+      const rand = rng(st.seed);
+      let minD = 115;
+      const placed = [];
+      nodes.forEach((i) => {
+        let p, tries = 0;
+        do {
+          p = { x: 60 + rand() * 480, y: 60 + rand() * 480 };
+          if (++tries % 200 === 0) minD *= 0.9;
+        } while (placed.some((q) => Math.hypot(q.x - p.x, q.y - p.y) < minD));
+        placed.push(p); pos[i] = p;
+      });
+    } else {
+      const m = vis.length || 1;
+      vis.forEach((i, j) => {
+        const a = -Math.PI / 2 + (j * 2 * Math.PI) / m;
+        pos[i] = { x: 300 + 228 * Math.cos(a), y: 300 + 228 * Math.sin(a) };
+      });
+      nodes.forEach((i) => { if (!pos[i]) pos[i] = { x: 300, y: 300 }; });
+      if (st.layout === "custom") st.layout = "circle";
+    }
+    st.pos = pos;
+  }
+  function edges() {
+    return [...st.cells].map((k) => { const [a, b] = k.split(",").map(Number); return { a, b, k }; })
+      .sort((x, y) => x.a - y.a || x.b - y.b);
+  }
+  const el = (tag, attrs) => { const n = document.createElementNS(NS, tag); for (const a in attrs) n.setAttribute(a, attrs[a]); return n; };
+  const unit = (x, y) => { const l = Math.hypot(x, y) || 1; return { x: x / l, y: y / l }; };
+  const rot = (v, deg) => { const a = (deg * Math.PI) / 180; return { x: v.x * Math.cos(a) - v.y * Math.sin(a), y: v.x * Math.sin(a) + v.y * Math.cos(a) }; };
+  const f = (n) => n.toFixed(1);
+
+  function edgePath(a, b, has) {
+    const P = st.pos[a], Q = st.pos[b];
+    if (a === b) {
+      const vis = usedNodes();
+      const cx = vis.reduce((s, i) => s + st.pos[i].x, 0) / vis.length;
+      const cy = vis.reduce((s, i) => s + st.pos[i].y, 0) / vis.length;
+      let u = unit(P.x - cx, P.y - cy);
+      if (Math.hypot(P.x - cx, P.y - cy) < 1) u = { x: 0, y: -1 };
+      const L = 40;
+      const s = rot(u, -32), e = rot(u, 32), c1 = rot(u, -42), c2 = rot(u, 42);
+      return `M${f(P.x + s.x * R)},${f(P.y + s.y * R)} C${f(P.x + c1.x * (R + L))},${f(P.y + c1.y * (R + L))} ${f(P.x + c2.x * (R + L))},${f(P.y + c2.y * (R + L))} ${f(P.x + e.x * (R + 1))},${f(P.y + e.y * (R + 1))}`;
+    }
+    const dx = Q.x - P.x, dy = Q.y - P.y, len = Math.hypot(dx, dy) || 1;
+    const n = { x: -dy / len, y: dx / len };
+    const bend = has(key(b, a)) ? Math.max(st.curve, 0.16) : st.curve;
+    const C = { x: (P.x + Q.x) / 2 + n.x * bend * len, y: (P.y + Q.y) / 2 + n.y * bend * len };
+    const u1 = unit(C.x - P.x, C.y - P.y), u2 = unit(C.x - Q.x, C.y - Q.y);
+    const S = { x: P.x + u1.x * (R + 2), y: P.y + u1.y * (R + 2) };
+    const E = { x: Q.x + u2.x * (R + 1), y: Q.y + u2.y * (R + 1) };
+    return `M${f(S.x)},${f(S.y)} Q${f(C.x)},${f(C.y)} ${f(E.x)},${f(E.y)}`;
+  }
+
+  function renderGraph() {
+    layout();
+    svg.innerHTML = "";
+    const defs = el("defs", {});
+    [["ink", "mk-ink"], ["done", "mk-done"], ["hi", "mk-hi"]].forEach(([id, cls]) => {
+      const m = el("marker", { id: "arr-" + id, viewBox: "0 0 10 10", refX: "9.5", refY: "5", markerWidth: "11", markerHeight: "11", markerUnits: "userSpaceOnUse", orient: "auto" });
+      m.appendChild(el("path", { d: "M0,0.8 L10,5 L0,9.2 Z", class: cls }));
+      defs.appendChild(m);
+    });
+    svg.appendChild(defs);
+    const has = (k) => st.cells.has(k);
+    const gE = el("g", {}), gN = el("g", {});
+    edges().forEach(({ a, b, k }) => {
+      const d = edgePath(a, b, has);
+      const g = el("g", { class: "edge" + (st.done.has(k) ? " done" : "") + (k === hoverK ? " hi" : ""), "data-k": k });
+      const t = el("title", {}); t.textContent = `${a} → ${b}`; g.appendChild(t);
+      const marker = k === hoverK ? "hi" : st.done.has(k) ? "done" : "ink";
+      g.appendChild(el("path", { d, class: "vis", "marker-end": `url(#arr-${marker})` }));
+      g.appendChild(el("path", { d, class: "hit" }));
+      gE.appendChild(g);
+    });
+    const used = new Set(); st.cells.forEach((k) => k.split(",").forEach((v) => used.add(+v)));
+    usedNodes().forEach((i) => {
+      const p = st.pos[i];
+      const g = el("g", { class: "node" + (used.has(i) ? "" : " idle"), "data-n": i, transform: `translate(${f(p.x)},${f(p.y)})` });
+      g.appendChild(el("circle", { r: R }));
+      const t = el("text", {}); t.textContent = i; g.appendChild(t);
+      gN.appendChild(g);
+    });
+    svg.appendChild(gE); svg.appendChild(gN);
+  }
+
+  function renderList() {
+    const list = edges();
+    $("#edgeCount").textContent = list.length === 1 ? "1 Pfeil" : `${list.length} Pfeile`;
+    const box = $("#edgeList"); box.innerHTML = "";
+    if (!list.length) {
+      const p = document.createElement("span"); p.className = "hint";
+      p.textContent = "Noch nichts gemalt. Schraffiere ein paar Kästchen links.";
+      box.appendChild(p);
+    }
+    list.forEach(({ a, b, k }) => {
+      const c = document.createElement("button");
+      c.className = "chip" + (st.done.has(k) ? " done" : ""); c.dataset.k = k;
+      c.textContent = a === b ? `${a} ↺` : `${a} → ${b}`;
+      c.setAttribute("aria-pressed", st.done.has(k) ? "true" : "false");
+      box.appendChild(c);
+    });
+    $("#inCode").value = encode(st.cells, st.W, st.H);
+  }
+  function updateGraph() { renderGraph(); renderList(); }
+
+  // Pfeile abhaken, Hervorheben
+  function toggleDone(k) { st.done.has(k) ? st.done.delete(k) : st.done.add(k); updateGraph(); }
+  svg.addEventListener("click", (e) => { const g = e.target.closest(".edge"); if (g) toggleDone(g.dataset.k); });
+  $("#edgeList").addEventListener("click", (e) => { const c = e.target.closest(".chip"); if (c) toggleDone(c.dataset.k); });
+  const edgeHover = (e) => {
+    if (dragN) return;
+    const g = e.target.closest(".edge, .chip");
+    const k = g && !st.puzzle ? g.dataset.k : null;
+    if (k !== hoverK) { setHighlight(k); renderGraph(); }
+  };
+  svg.addEventListener("pointerover", edgeHover);
+  svg.addEventListener("pointerleave", () => { if (hoverK) { setHighlight(null); renderGraph(); } });
+  $("#edgeList").addEventListener("pointerover", edgeHover);
+  $("#edgeList").addEventListener("pointerleave", () => { if (hoverK) { setHighlight(null); renderGraph(); } });
+
+  // Zahlen verschieben
+  let dragN = null;
+  function svgPoint(e) {
+    const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+    return pt.matrixTransform(svg.getScreenCTM().inverse());
+  }
+  svg.addEventListener("pointerdown", (e) => {
+    const g = e.target.closest(".node"); if (!g) return;
+    dragN = +g.dataset.n; svg.setPointerCapture(e.pointerId); e.preventDefault();
+  });
+  svg.addEventListener("pointermove", (e) => {
+    if (!dragN) return;
+    const p = svgPoint(e);
+    st.pos[dragN] = { x: Math.max(R + 2, Math.min(600 - R - 2, p.x)), y: Math.max(R + 2, Math.min(600 - R - 2, p.y)) };
+    st.layout = "custom"; renderGraph();
+  });
+  const endDrag = () => { if (dragN) { dragN = null; save(); } };
+  svg.addEventListener("pointerup", endDrag);
+  svg.addEventListener("pointercancel", endDrag);
+
+  // ---------- Bedienung ----------
+  function toast(msg) { $("#toast").textContent = msg; clearTimeout(toast.t); toast.t = setTimeout(() => ($("#toast").textContent = ""), 3500); }
+  function setSize(W, H) {
+    const oldN = N();
+    st.W = clampSize(W); st.H = clampSize(H);
+    $("#inW").value = st.W; $("#inH").value = st.H;
+    st.cells = new Set([...st.cells].filter(inBounds));
+    st.guess = new Set([...st.guess].filter(inBounds));
+    if (N() !== oldN && st.layout === "custom") st.layout = "circle";
+    buildGrid(); updateGraph(); save();
+  }
+  $("#inW").addEventListener("change", (e) => setSize(e.target.value, st.H));
+  $("#inH").addEventListener("change", (e) => setSize(st.W, e.target.value));
+  $("#btnClear").addEventListener("click", () => { activeSet().clear(); st.done.clear(); paintGrid(); updateGraph(); save(); $("#result").textContent = ""; });
+  $("#btnInvert").addEventListener("click", () => {
+    const set = activeSet(), next = new Set();
+    for (let r = 1; r <= st.H; r++) for (let c = 1; c <= st.W; c++) if (!set.has(key(c, r))) next.add(key(c, r));
+    if (st.puzzle) st.guess = next; else { st.cells = next; st.done.clear(); }
+    paintGrid(); updateGraph(); save();
+  });
+  $("#btnSample").addEventListener("click", () => {
+    if (st.puzzle) exitPuzzle();
+    const pts = [[3,7],[6,7],[3,6],[6,6],[2,4],[7,4],[3,3],[4,3],[5,3],[6,3]];
+    st.W = 8; st.H = 8; st.cells = new Set(pts.map(([c, r]) => key(c, r))); st.done.clear();
+    st.layout = "circle"; $("#inW").value = 8; $("#inH").value = 8;
+    buildGrid(); updateGraph(); save(); toast("Beispiel geladen: ein Smiley auf 8 × 8.");
+  });
+  $("#btnCircle").addEventListener("click", () => { st.layout = "circle"; updateGraph(); save(); });
+  $("#btnShuffle").addEventListener("click", () => { st.layout = "scatter"; st.seed = (Math.random() * 1e9) | 0; updateGraph(); save(); });
+  $("#inCurve").addEventListener("input", (e) => { st.curve = +e.target.value; renderGraph(); save(); });
+  $("#inAll").addEventListener("change", (e) => { st.showAll = e.target.checked; if (st.layout === "custom") st.layout = "circle"; updateGraph(); save(); });
+
+  // Rätselmodus
+  function enterPuzzle() {
+    if (!st.cells.size) { toast("Male zuerst ein Motiv, dann kannst du es als Rätsel testen."); return; }
+    st.puzzle = true; st.guess = new Set(); st.done.clear(); setHighlight(null);
+    $("#puzzleBar").hidden = false; $("#btnPuzzle").hidden = true;
+    $("#drawTitle").textContent = "Dein Lösungsblatt";
+    $("#result").textContent = "";
+    $("#edgeList").closest("div").hidden = true; $(".codebox").hidden = true;
+    paintGrid(); updateGraph();
+  }
+  function exitPuzzle() {
+    st.puzzle = false; $("#puzzleBar").hidden = true; $("#btnPuzzle").hidden = false;
+    $("#drawTitle").textContent = "Kästchenpapier";
+    $("#edgeList").closest("div").hidden = false; $(".codebox").hidden = false;
+    paintGrid(); updateGraph();
+  }
+  $("#btnPuzzle").addEventListener("click", enterPuzzle);
+  $("#btnExit").addEventListener("click", exitPuzzle);
+  $("#btnCheck").addEventListener("click", () => {
+    let wrong = 0, missing = 0;
+    grid.querySelectorAll(".cell").forEach((c) => {
+      const k = c.dataset.k, inG = st.guess.has(k), inS = st.cells.has(k);
+      c.classList.toggle("wrong", inG && !inS); c.classList.remove("missing");
+      if (inG && !inS) wrong++; if (inS && !inG) missing++;
+    });
+    const r = $("#result");
+    if (!wrong && !missing) { r.className = "result ok"; r.textContent = "Gelöst! Alle Kästchen stimmen."; }
+    else {
+      r.className = "result bad";
+      const parts = [];
+      if (wrong) parts.push(`${wrong} falsch (rot markiert)`);
+      if (missing) parts.push(`${missing} fehlen noch`);
+      r.textContent = parts.join(", ");
+    }
+  });
+  $("#btnReveal").addEventListener("click", () => {
+    grid.querySelectorAll(".cell").forEach((c) => {
+      const k = c.dataset.k, inG = st.guess.has(k), inS = st.cells.has(k);
+      c.classList.toggle("wrong", inG && !inS);
+      c.classList.toggle("missing", inS && !inG);
+      c.classList.toggle("on", inS);
+    });
+    const r = $("#result"); r.className = "result"; r.textContent = "Grün umrandet: fehlte, rot: zu viel.";
+  });
+
+  // Code
+  $("#btnCopy").addEventListener("click", () => {
+    const v = $("#inCode").value;
+    const fallback = () => { $("#inCode").select(); toast("Code markiert. Mit Strg+C bzw. ⌘+C kopieren."); };
+    try { navigator.clipboard.writeText(v).then(() => toast("Code kopiert."), fallback); } catch (e) { fallback(); }
+  });
+  function openCode(asPuzzle) {
+    const d = decode($("#inCode").value);
+    if (!d) { toast("Dieser Code passt nicht. Er sieht so aus: 8x8-0a1f… (Breite x Höhe, Bindestrich, Hexziffern)."); return; }
+    if (st.puzzle) exitPuzzle();
+    st.W = d.W; st.H = d.H; st.cells = d.set; st.done.clear(); st.layout = asPuzzle ? "scatter" : "circle";
+    if (asPuzzle) st.seed = (Math.random() * 1e9) | 0;
+    $("#inW").value = st.W; $("#inH").value = st.H;
+    buildGrid(); updateGraph(); save();
+    if (asPuzzle) enterPuzzle(); else toast("Bild geöffnet.");
+  }
+  $("#btnLoad").addEventListener("click", () => openCode(false));
+  $("#btnLoadPuzzle").addEventListener("click", () => openCode(true));
+
+  // Nur in der lokalen Version vorhanden
+  $("#btnPrint")?.addEventListener("click", () => {
+    const wasPuzzle = st.puzzle;
+    if (!wasPuzzle) document.body.classList.add("print-empty");
+    window.print();
+    document.body.classList.remove("print-empty");
+  });
+  $("#btnSvg")?.addEventListener("click", () => {
+    const clone = svg.cloneNode(true);
+    clone.setAttribute("xmlns", NS);
+    const style = document.createElementNS(NS, "style");
+    style.textContent = `.node circle{fill:#fff;stroke:#1c2430;stroke-width:1.6}.node text{fill:#1c2430;font:700 15px monospace;text-anchor:middle;dominant-baseline:central}.node.idle circle{stroke:#8aa1ba;stroke-dasharray:3 3}.edge .vis{fill:none;stroke:#1c2430;stroke-width:1.5}.edge .hit{display:none}.edge.done .vis{stroke:#8aa1ba;stroke-dasharray:5 4}.mk-ink{fill:#1c2430}.mk-done{fill:#8aa1ba}.mk-hi{fill:#2448c8}`;
+    clone.insertBefore(style, clone.firstChild);
+    clone.insertBefore(el("rect", { width: 600, height: 600, fill: "#fff" }), style.nextSibling);
+    const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: "image/svg+xml" });
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+    a.download = `graph-${encode(st.cells, st.W, st.H)}.svg`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  // ---------- Start ----------
+  const hashD = decode(decodeURIComponent(location.hash.slice(1)).replace(/^r-/, ""));
+  if (!load()) {
+    st.cells = new Set([[3,7],[6,7],[3,6],[6,6],[2,4],[7,4],[3,3],[4,3],[5,3],[6,3]].map(([c, r]) => key(c, r)));
+  }
+  $("#inW").value = st.W; $("#inH").value = st.H;
+  $("#inCurve").value = st.curve; $("#inAll").checked = st.showAll;
+  buildGrid(); updateGraph();
+  if (hashD) {
+    $("#inCode").value = decodeURIComponent(location.hash.slice(1)).replace(/^r-/, "");
+    openCode(location.hash.startsWith("#r-"));
+  }
+})();
+</script>
+</body>
+</html>
